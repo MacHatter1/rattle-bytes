@@ -1,0 +1,5 @@
+[package]
+id = "machatter1/rattle-bytes"
+version = "0.1.0"
+license = "MIT"
+bazel_target = "//:rattle_bytes"
