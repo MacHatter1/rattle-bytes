@@ -1,0 +1,60 @@
+//! Capture the actual reader's cursor and return value at every step.
+#![dialect(Rust)]
+
+use rattle_bytes::{read_u8, read_u16_be, read_u32_be, read_u32_le, take_bytes};
+
+fn record(name: &str, at: usize, next: usize, answer: Option<u32>) -> Option<u32> {
+    if name != "read_u8" {
+        print!(",");
+    }
+    print!("{{\"op\":\"{}\",\"at\":{},\"next\":{},\"value\":", name, at, next);
+    match answer {
+        Some(n) => print!("{}", n),
+        None => print!("null"),
+    }
+    print!("}}");
+    answer
+}
+
+fn packet(input: &[u8], big: bool) -> Option<u32> {
+    let mut cursor = 0;
+    let tag = read_u8(input, &mut cursor);
+    record("read_u8", 0, cursor, tag.map(|v| v as u32))?;
+    let size = read_u16_be(input, &mut cursor);
+    let count = record("read_u16_be", 1, cursor, size.map(|v| v as u32))?;
+    let taken = take_bytes(input, &mut cursor, count as usize);
+    record("take_bytes", 3, cursor, taken.map(|v| v.len() as u32))?;
+    let mut pos = 0;
+    let data = taken?;
+    if big {
+        let result = read_u32_be(data, &mut pos);
+        record("read_u32_be", 0, pos, result)
+    } else {
+        let result = read_u32_le(data, &mut pos);
+        record("read_u32_le", 0, pos, result)
+    }
+}
+
+fn main() {
+    let packets: [[u8; 7]; 5] = [
+        [7, 0, 4, 120, 86, 52, 18],
+        [42, 0, 4, 0, 0, 0, 255],
+        [7, 0, 5, 120, 86, 52, 18],
+        [7, 0, 3, 120, 86, 52, 18],
+        [255, 0, 4, 255, 255, 255, 255],
+    ];
+    print!("[");
+    let mut first = true;
+    for frame in &packets {
+        for n in 0..=frame.len() {
+            for big in [false, true] {
+                if !first { println!(","); }
+                first = false;
+                print!("{{\"frame\":{:?},\"n\":{},\"big\":{},\"steps\":[", frame, n, big);
+                let accepted = packet(&frame[..n], big).is_some();
+                print!("],\"accepted\":{}}}", accepted);
+            }
+        }
+    }
+    println!("]");
+}

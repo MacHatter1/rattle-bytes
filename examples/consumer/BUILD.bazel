@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "packet",
+    deps = [
+        "@rattle_bytes//:rattle_bytes",
+        "@rattle//library/std",
+    ],
+)

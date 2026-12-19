@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Krait · Rattle Bytes</title>
+  <meta name="description" content="Native byte readers for Rattle. Safely decode integers and borrow payload slices with bounded cursor operations.">
+  <meta property="og:title" content="Krait · Rattle Bytes">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="Native byte readers for Rattle. Safely decode integers and borrow payload slices with bounded cursor operations.">
+  <meta property="og:image" content="https://machatter1.github.io/rattle-bytes/docs/social.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="docs/icon.svg">
+  <link rel="stylesheet" href="web/studio.css">
+  <script defer src="web/traces.js"></script>
+  <script defer src="web/engine.js"></script>
+  <script defer src="web/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#lab">Skip to the demo</a>
+<header><div class="wrap">
+  <a class="brand" href="https://github.com/MacHatter1/rattle-bytes" target="_blank" rel="noopener noreferrer"><img alt="" src="docs/icon.svg">Krait<span>Rattle Bytes</span></a>
+  <nav aria-label="Developer resources">
+    <a href="https://github.com/MacHatter1/rattle-bytes" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <button class="button primary" id="import" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5-4 5 4 5m10-10 4 5-4 5M12 3l-4 14"/></svg>Import</button>
+  </nav>
+</div></header>
+<main id="lab" class="wrap">
+  <div class="intro row">
+    <div><h1>Read a packet, byte by byte.</h1><p>Shorten the packet to see exactly where the cursor stops.</p></div>
+    <div class="status" id="evidence" aria-live="polite"></div>
+  </div>
+  <section class="panel packet pad" aria-labelledby="packet-label">
+    <div class="rail">
+      <h2 id="packet-label">Packet inspector</h2>
+      <div class="picks" id="presets" role="group" aria-label="Example packet"></div>
+    </div>
+    <div class="diagram">
+      <div class="fields cap" aria-hidden="true"><span>Tag</span><span>Length · BE</span><span>Payload</span></div>
+      <div class="cells" id="cells" role="group" aria-label="Hex bytes by offset"></div>
+    </div>
+    <div class="controls">
+      <div>
+        <label class="cap" for="packet">Edit hex</label>
+        <input class="mono" id="packet" value="07 00 04 78 56 34 12" maxlength="48" autocomplete="off" spellcheck="false" aria-describedby="problem">
+        <p id="problem" role="alert" hidden>Enter seven hex pairs, such as 07 00 04 78 56 34 12.</p>
+      </div>
+      <div class="slider">
+        <div class="rail"><label for="avail" class="cap">Available bytes</label><output id="size" for="avail" class="mono">7 / 7</output></div>
+        <input id="avail" type="range" min="0" max="7" step="1" value="7">
+      </div>
+      <div>
+        <div class="cap" id="order-label">Payload byte order</div>
+        <div id="order" role="group" aria-labelledby="order-label">
+          <button id="little" aria-pressed="true">Little-endian</button>
+          <button id="big" aria-pressed="false">Big-endian</button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <div class="split" id="details">
+    <section aria-labelledby="calls-label" class="panel calls">
+      <div class="rail"><h2 id="calls-label">Reader calls</h2><span class="cap" id="offset">Packet cursor 7</span></div>
+      <div class="call legend cap" aria-hidden="true"><span>Function</span><span>Cursor</span><span>Result</span></div>
+      <div id="calls"></div>
+    </section>
+    <section aria-labelledby="output-label" class="panel readout pad">
+      <div class="rail"><span class="cap" id="output-label">Decoded integer</span><span class="cap" id="result-tag"></span></div>
+      <div class="result" aria-live="polite"><strong class="mono" id="value"></strong><span class="mono" id="hex"></span></div>
+      <p id="reason"></p>
+      <pre id="expression"></pre>
+    </section>
+  </div>
+  <footer>
+    <p class="footnote">The browser compares this JavaScript model with 80 native Rattle traces. Custom packets run locally.</p>
+    <a href="https://github.com/MacHatter1/rattle-bytes/blob/main/docs/verification.md" target="_blank" rel="noopener noreferrer">Verification notes ↗</a>
+  </footer>
+</main>
+<dialog id="setup" aria-labelledby="setup-title">
+  <div class="modal-head"><h2 id="setup-title">Import Krait</h2><button id="dismiss" aria-label="Close" autofocus>×</button></div>
+  <div class="dialog-body">
+    <p>Clone <a href="https://github.com/MacHatter1/rattle-bytes" target="_blank" rel="noopener noreferrer">rattle-bytes</a> beside your application. Use x86-64 Linux with the configured Rattle toolchain and Bazel 9.3.1.</p>
+    <h3>MODULE.bazel</h3><pre>bazel_dep(name = "rattle")
+bazel_dep(name = "rattle_bytes", version = "0.1.0")
+local_path_override(
+    module_name = "rattle_bytes",
+    path = "../rattle-bytes",
+)</pre>
+    <h3>BUILD.bazel</h3>
+    <p>Add this label to your target’s <code>deps</code>.</p>
+    <pre>"@rattle_bytes//:rattle_bytes"</pre>
+    <h3>src/main.rt</h3><pre>use rattle_bytes::{read_u16_be, take_bytes};
+
+let mut cursor = 0;
+let len = read_u16_be(frame, &amp;mut cursor)?;
+let data = take_bytes(frame, &amp;mut cursor, len as usize)?;</pre>
+    <div class="dialog-actions"><a href="https://github.com/MacHatter1/rattle-bytes/tree/main/examples/consumer" target="_blank" rel="noopener noreferrer">Example project ↗</a>
+    <a class="button primary" href="https://github.com/MacHatter1/rattle-bytes#readme" target="_blank" rel="noopener noreferrer">Full setup ↗</a></div>
+  </div>
+</dialog>
+</body>
+</html>

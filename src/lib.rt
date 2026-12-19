@@ -1,0 +1,187 @@
+//! Bounded byte reads. A cursor is the offset of the next unread byte.
+//! Every failed operation leaves the offset exactly as supplied.
+
+ghost { from native.List use get_or };
+
+/// Available bytes, or zero when the offset is already beyond the end.
+#[total]
+pub fn remaining(bytes: &[u8], pos: usize) -> usize
+    ensures { result ≡ length bytes.now - pos }
+{
+    if pos > bytes.len() { 0 } else { bytes.len() - pos }
+}
+
+/// Check a request without changing the cursor. An empty read at EOF fits.
+#[total]
+pub fn can_read(bytes: &[u8], pos: usize, count: usize) -> bool
+    ensures fits { pos + count ≤ length bytes.now → result ≡ true }
+    ensures short { length bytes.now < pos + count → result ≡ false }
+{
+    if pos > bytes.len() { false } else { count <= bytes.len() - pos }
+}
+
+/// Advance by exactly count bytes or leave the cursor untouched.
+#[total]
+pub fn skip(bytes: &[u8], cursor: &mut usize, count: usize) -> bool
+    ensures moved {
+        cursor.old + count ≤ length bytes.now →
+        (result ≡ true) × (cursor.new ≡ cursor.old + count)
+    }
+    ensures short {
+        length bytes.now < cursor.old + count →
+        (result ≡ false) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if can_read(bytes, pos, count) {
+        *cursor = pos + count;
+        true
+    } else {
+        false
+    }
+}
+
+/// View the next count bytes without allocating or copying them.
+#[total]
+pub fn take_bytes<'a>(bytes: &'a [u8], cursor: &mut usize, count: usize) -> Option<&'a [u8]>
+    ensures moved {
+        cursor.old + count ≤ length bytes.now →
+        (result ≢ None) × (cursor.new ≡ cursor.old + count)
+    }
+    ensures short {
+        length bytes.now < cursor.old + count →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+    ensures contents {
+        (piece : _) → result ≡ Some piece →
+        piece.now ≡ take count (drop cursor.old bytes.now)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, count) {
+        Some(bytes.split_at(pos).1.split_at(count).0)
+    } else {
+        None
+    }
+}
+
+/// Look up a byte without consuming it.
+#[total]
+pub fn peek_u8(bytes: &[u8], pos: usize) -> Option<u8>
+    ensures found { pos < length bytes.now → result ≡ Some (get_or bytes.now pos 0) }
+    ensures short { length bytes.now ≤ pos → result ≡ None }
+{
+    if pos < bytes.len() { Some(bytes[pos]) } else { None }
+}
+
+/// Consume one byte.
+#[total]
+pub fn read_u8(bytes: &[u8], cursor: &mut usize) -> Option<u8>
+    ensures read {
+        cursor.old < length bytes.now →
+        (result ≡ Some (get_or bytes.now cursor.old 0)) × (cursor.new ≡ cursor.old + 1)
+    }
+    ensures short {
+        length bytes.now ≤ cursor.old →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, 1) { Some(bytes[pos]) } else { None }
+}
+
+/// Consume a two-byte big-endian integer.
+#[total]
+pub fn read_u16_be(bytes: &[u8], cursor: &mut usize) -> Option<u16>
+    ensures read {
+        cursor.old + 2 ≤ length bytes.now →
+        (result ≡ Some (256 * get_or bytes.now cursor.old 0 + get_or bytes.now (cursor.old + 1) 0))
+        × (cursor.new ≡ cursor.old + 2)
+    }
+    ensures short {
+        length bytes.now < cursor.old + 2 →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, 2) {
+        Some(256 * (bytes[pos] as u16) + (bytes[pos + 1] as u16))
+    } else {
+        None
+    }
+}
+
+/// Consume a two-byte little-endian integer.
+#[total]
+pub fn read_u16_le(bytes: &[u8], cursor: &mut usize) -> Option<u16>
+    ensures read {
+        cursor.old + 2 ≤ length bytes.now →
+        (result ≡ Some (get_or bytes.now cursor.old 0 + 256 * get_or bytes.now (cursor.old + 1) 0))
+        × (cursor.new ≡ cursor.old + 2)
+    }
+    ensures short {
+        length bytes.now < cursor.old + 2 →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, 2) {
+        Some((bytes[pos] as u16) + 256 * (bytes[pos + 1] as u16))
+    } else {
+        None
+    }
+}
+
+/// Consume a four-byte big-endian integer.
+#[total]
+pub fn read_u32_be(bytes: &[u8], cursor: &mut usize) -> Option<u32>
+    ensures read {
+        cursor.old + 4 ≤ length bytes.now →
+        (result ≡ Some (16777216 * get_or bytes.now cursor.old 0
+            + 65536 * get_or bytes.now (cursor.old + 1) 0
+            + 256 * get_or bytes.now (cursor.old + 2) 0
+            + get_or bytes.now (cursor.old + 3) 0))
+        × (cursor.new ≡ cursor.old + 4)
+    }
+    ensures short {
+        length bytes.now < cursor.old + 4 →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, 4) {
+        Some(16777216 * (bytes[pos] as u32)
+            + 65536 * (bytes[pos + 1] as u32)
+            + 256 * (bytes[pos + 2] as u32)
+            + (bytes[pos + 3] as u32))
+    } else {
+        None
+    }
+}
+
+/// Consume a four-byte little-endian integer.
+#[total]
+pub fn read_u32_le(bytes: &[u8], cursor: &mut usize) -> Option<u32>
+    ensures read {
+        cursor.old + 4 ≤ length bytes.now →
+        (result ≡ Some (get_or bytes.now cursor.old 0
+            + 256 * get_or bytes.now (cursor.old + 1) 0
+            + 65536 * get_or bytes.now (cursor.old + 2) 0
+            + 16777216 * get_or bytes.now (cursor.old + 3) 0))
+        × (cursor.new ≡ cursor.old + 4)
+    }
+    ensures short {
+        length bytes.now < cursor.old + 4 →
+        (result ≡ None) × (cursor.new ≡ cursor.old)
+    }
+{
+    let pos = *cursor;
+    if skip(bytes, cursor, 4) {
+        Some((bytes[pos] as u32)
+            + 256 * (bytes[pos + 1] as u32)
+            + 65536 * (bytes[pos + 2] as u32)
+            + 16777216 * (bytes[pos + 3] as u32))
+    } else {
+        None
+    }
+}

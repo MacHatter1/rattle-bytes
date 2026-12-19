@@ -1,0 +1,141 @@
+//! Runtime checks against native integer conversions and slice operations.
+#![dialect(Rust)]
+
+#[cfg(test)]
+use rattle_bytes::{
+    can_read, peek_u8, read_u8, read_u16_be, read_u16_le, read_u32_be, read_u32_le,
+    remaining, skip, take_bytes,
+};
+
+#[test]
+fn all_byte_values() {
+    for n in 0..256u16 {
+        let b: &[u8] = &[0, n as u8];
+        let mut p = 1;
+        assert_eq!(peek_u8(b, p), Some(n as u8));
+        assert_eq!(read_u8(b, &mut p), Some(n as u8));
+        assert_eq!(p, 2);
+        assert_eq!(peek_u8(b, p), None);
+        assert_eq!(read_u8(b, &mut p), None);
+        assert_eq!(p, 2);
+    }
+}
+
+#[test]
+fn all_two_byte_inputs_in_both_orders() {
+    for n in 0..65536u32 {
+        let a = (n / 256) as u8;
+        let b = (n % 256) as u8;
+        let data: &[u8] = &[0, a, b, 0];
+        let mut p = 1;
+        assert_eq!(read_u16_be(data, &mut p), Some(u16::from_be_bytes([a, b])));
+        assert_eq!(p, 3);
+        p = 1;
+        assert_eq!(read_u16_le(data, &mut p), Some(u16::from_le_bytes([a, b])));
+        assert_eq!(p, 3);
+    }
+}
+
+#[test]
+fn four_byte_patterns_in_both_orders() {
+    for i in 0..65536u32 {
+        let pair = (i as u16).to_le_bytes();
+        let a = pair[0];
+        let b = pair[1];
+        let c = a ^ b;
+        let d = 255 - a;
+        let data: &[u8] = &[7, a, b, c, d];
+        let mut p = 1;
+        assert_eq!(read_u32_be(data, &mut p), Some(u32::from_be_bytes([a, b, c, d])));
+        assert_eq!(p, 5);
+        p = 1;
+        assert_eq!(read_u32_le(data, &mut p), Some(u32::from_le_bytes([a, b, c, d])));
+        assert_eq!(p, 5);
+    }
+    let data: &[u8] = &[255, 255, 255, 255, 0, 0, 0, 0];
+    let mut p = 0;
+    assert_eq!(read_u32_be(data, &mut p), Some(u32::MAX));
+    assert_eq!(read_u32_le(data, &mut p), Some(0));
+    assert_eq!(p, 8);
+}
+
+#[test]
+fn truncation_never_consumes_a_partial_word() {
+    let data: &[u8] = &[8, 4, 3, 2, 1];
+    for end in 0..5 {
+        let short = &data[..end];
+        let mut p = 1;
+        assert_eq!(read_u32_be(short, &mut p), None);
+        assert_eq!(p, 1);
+        assert_eq!(read_u32_le(short, &mut p), None);
+        assert_eq!(p, 1);
+        if end < 3 {
+            assert_eq!(read_u16_be(short, &mut p), None);
+            assert_eq!(p, 1);
+            assert_eq!(read_u16_le(short, &mut p), None);
+            assert_eq!(p, 1);
+        }
+    }
+}
+
+#[test]
+fn bounded_slices_and_skips_agree() {
+    let input: &[u8] = &[7, 0, 5, 1, 2, 3, 4, 5];
+    for len in 0..9 {
+        let data = &input[..len];
+        for start in 0..10 {
+            assert_eq!(remaining(data, start), len.saturating_sub(start));
+            for width in 0..10 {
+                let fits = start + width <= len;
+                assert_eq!(can_read(data, start, width), fits);
+                let mut p = start;
+                let window = take_bytes(data, &mut p, width);
+                let mut q = start;
+                assert_eq!(skip(data, &mut q, width), fits);
+                assert_eq!(p, q);
+                if fits {
+                    assert_eq!(p, start + width);
+                    assert_eq!(window.unwrap(), &data[start..p]);
+                } else {
+                    assert_eq!(p, start);
+                    assert!(window.is_none());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn machine_limit_requests_do_not_wrap() {
+    let input: &[u8] = &[7, 0, 5];
+    let mut p = usize::MAX;
+    assert_eq!(remaining(input, p), 0);
+    assert_eq!(peek_u8(input, p), None);
+    assert_eq!(read_u8(input, &mut p), None);
+    assert_eq!(read_u16_be(input, &mut p), None);
+    assert_eq!(read_u16_le(input, &mut p), None);
+    assert_eq!(read_u32_be(input, &mut p), None);
+    assert_eq!(read_u32_le(input, &mut p), None);
+    assert_eq!(p, usize::MAX);
+    assert!(!skip(input, &mut p, 0));
+    assert!(take_bytes(input, &mut p, 0).is_none());
+    assert_eq!(p, usize::MAX);
+    p = 1;
+    assert!(!can_read(input, p, usize::MAX));
+    assert!(!skip(input, &mut p, usize::MAX));
+    assert!(take_bytes(input, &mut p, usize::MAX).is_none());
+    assert_eq!(p, 1);
+}
+
+#[test]
+fn a_failed_large_read_can_be_retried() {
+    let input: &[u8] = &[0x12, 0x34, 0x56];
+    let mut p = 0;
+    assert_eq!(read_u32_le(input, &mut p), None);
+    assert_eq!(read_u16_be(input, &mut p), Some(0x1234));
+    assert_eq!(read_u8(input, &mut p), Some(0x56));
+    assert_eq!(p, 3);
+    assert!(skip(input, &mut p, 0));
+    assert_eq!(take_bytes(input, &mut p, 0).unwrap().len(), 0);
+    assert_eq!(p, 3);
+}

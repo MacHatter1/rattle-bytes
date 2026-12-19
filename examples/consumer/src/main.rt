@@ -1,0 +1,24 @@
+//! A packet has a tag, a big-endian length and that many payload bytes.
+#![dialect(Rust)]
+
+use rattle_bytes::{read_u8, read_u16_be, read_u32_le, remaining, take_bytes};
+
+fn main() {
+    let frame: &[u8] = &[7, 0, 4, 0x78, 0x56, 0x34, 0x12];
+    let mut cursor = 0;
+    let tag = read_u8(frame, &mut cursor).unwrap();
+    let len = read_u16_be(frame, &mut cursor).unwrap();
+    let payload = take_bytes(frame, &mut cursor, len as usize).unwrap();
+    let mut offset = 0;
+    let value = read_u32_le(payload, &mut offset).unwrap();
+    assert_eq!(value, 305419896);
+    assert_eq!(cursor, 7);
+    assert_eq!(remaining(frame, cursor), 0);
+
+    // A truncated second packet must leave the start of its payload intact.
+    let mut short = 3;
+    assert!(take_bytes(&frame[..6], &mut short, len as usize).is_none());
+    assert_eq!(short, 3);
+    println!("tag={} length={} value={} next={}", tag, len, value, cursor);
+    println!("truncated payload rejected at offset {}", short);
+}

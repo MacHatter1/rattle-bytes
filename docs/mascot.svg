@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 230 156" fill="none" stroke="#15253a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+  <title>Krait with yellow bands and a little byte cursor</title>
+  <defs><path id="bands" d="M34 42q-4 56 30 58h66c49 0 51-62-1-62h-26c-43 0-42 80 11 80h49"/></defs>
+  <path d="M22 41Q18 14 34 9l10 34" fill="#ffcf55"/>
+  <use href="#bands" stroke-width="32"/><use href="#bands" stroke-width="24" stroke="#ffd15a"/>
+  <use href="#bands" stroke-width="25" stroke-linecap="butt" stroke-dasharray="14 17"/>
+  <path d="M151 106l20-9q16-3 26 5l12 10v15l-10 8q-20 9-41-4l-8-3" fill="#253951"/>
+  <path d="m209 120 10 1 6-5m-6 5 5 6" stroke="#e25357"/>
+  <circle cx="177" cy="103" r="11" fill="#fff2c6"/><circle cx="180" cy="102" r="6" fill="#15253a" stroke="none"/>
+  <circle cx="177" cy="131" r="9" fill="#fff2c6"/><circle cx="180" cy="131" r="4.5" fill="#15253a" stroke="none"/>
+  <path d="M200 114h1m-1 8h1" stroke="#ffe388"/>
+  <path fill="#fb836b" d="M185 20v44l11-10 9 16 10-5-10-16 15-3Z"/>
+  <path d="M15 111v18m-9-9h18m82-59v15m-7-8h14m-62 53 7 9m28-7-5 10"/>
+</svg>
